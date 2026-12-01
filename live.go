@@ -138,12 +138,25 @@ func (t *TikTok) GetRoomInfo(username string) (*RoomInfo, error) {
 //
 // It will start a go routine and connect to the tiktok websocket.
 func (t *TikTok) TrackUser(username string) (*Live, error) {
-	id, err := t.getRoomID(username)
+	info, err := t.GetLiveRoomUserInfo(username)
 	if err != nil {
 		return nil, err
 	}
 
-	return t.TrackRoom(id)
+	var roomID string
+	var userStatus, roomStatus int
+	if info.LiveRoomUser != nil {
+		roomID = strings.TrimSpace(info.LiveRoomUser.RoomID)
+		userStatus = info.LiveRoomUser.Status
+	}
+	if info.LiveRoom != nil {
+		roomStatus = info.LiveRoom.Status
+	}
+	if roomID == "" || (userStatus != 2 && roomStatus != 2) {
+		return nil, ErrUserOffline
+	}
+
+	return t.TrackRoom(roomID)
 }
 
 // TrackRoom will start to track a room by room ID.
@@ -152,6 +165,10 @@ func (t *TikTok) TrackRoom(roomId string) (*Live, error) {
 	live := t.newLive(roomId)
 
 	if err := live.fetchRoom(); err != nil {
+		live.cancel()
+		t.mu.Lock()
+		t.streams -= 1
+		t.mu.Unlock()
 		close(live.Events)
 		return nil, err
 	}
@@ -198,7 +215,10 @@ func (l *Live) getRoomInfo() (*RoomInfo, error) {
 		return nil, err
 	}
 
-	if rsp.RoomInfo.Status == 4 {
+	if rsp.RoomInfo == nil {
+		return nil, ErrLiveHasEnded
+	}
+	if rsp.RoomInfo.Status != 2 {
 		return rsp.RoomInfo, ErrLiveHasEnded
 	}
 	return rsp.RoomInfo, nil
