@@ -113,8 +113,6 @@ func (t *TikTok) sendRequest(o *reqOptions, customValidate func(response *http.R
 	}
 
 	headers := map[string]string{
-		// "Connection":      "keep-alive",
-		"Connection":      "close",
 		"Cache-Control":   "max-age=0",
 		"User-Agent":      ua,
 		"Accept":          "text/html,application/json,application/protobuf",
