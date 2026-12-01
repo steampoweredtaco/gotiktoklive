@@ -231,6 +231,72 @@ func (i IntroEvent) CreatedTimestamp() int64 {
 	return i.Timestamp
 }
 
+type Emote struct {
+	ID        string
+	UUID      string
+	ImageURLs []string
+}
+
+type EmoteChatEvent struct {
+	MessageID    int64
+	Timestamp    int64
+	User         *User
+	UserIdentity *UserIdentity
+	Emotes       []Emote
+	isHistory    bool
+}
+
+func (e EmoteChatEvent) IsHistory() bool {
+	return e.isHistory
+}
+
+func (e EmoteChatEvent) CreatedTimestamp() int64 {
+	return e.Timestamp
+}
+
+type SubNotifyEvent struct {
+	MessageID          int64
+	Timestamp          int64
+	User               *User
+	SubMonth           int64
+	SubscribeType      string
+	OldSubscribeStatus string
+	SubscribingStatus  string
+	IsSend             bool
+	IsCustom           bool
+	isHistory          bool
+}
+
+func (s SubNotifyEvent) IsHistory() bool {
+	return s.isHistory
+}
+
+func (s SubNotifyEvent) CreatedTimestamp() int64 {
+	return s.Timestamp
+}
+
+type BarrageEvent struct {
+	MessageID    int64
+	Timestamp    int64
+	MsgType      int32
+	Type         string
+	EventName    string
+	User         *User
+	IconURLs     []string
+	Content      string
+	CurrentGrade int
+	GiftSubCount int64
+	isHistory    bool
+}
+
+func (b BarrageEvent) IsHistory() bool {
+	return b.isHistory
+}
+
+func (b BarrageEvent) CreatedTimestamp() int64 {
+	return b.Timestamp
+}
+
 type Battle struct {
 	Host   int64
 	Groups []*BattleGroup

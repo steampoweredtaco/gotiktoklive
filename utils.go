@@ -294,6 +294,94 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 			isHistory: msg.IsHistory || cachedHistory(pt.Header.MsgId),
 		}, nil
 
+	case *pb.WebcastEmoteChatMessage:
+		msgID := pt.GetCommon().GetMsgId()
+		var emotes []Emote
+		for _, em := range pt.GetEmoteList() {
+			if em == nil {
+				continue
+			}
+			var urls []string
+			if src := em.GetImage().GetUrlList(); len(src) > 0 {
+				urls = make([]string, len(src))
+				copy(urls, src)
+			}
+			if em.GetEmoteId() == "" && em.GetUuid() == "" && len(urls) == 0 {
+				continue
+			}
+			emotes = append(emotes, Emote{
+				ID:        em.GetEmoteId(),
+				UUID:      em.GetUuid(),
+				ImageURLs: urls,
+			})
+		}
+		return EmoteChatEvent{
+			MessageID:    msgID,
+			Timestamp:    pt.GetCommon().GetCreateTime(),
+			User:         toUser(pt.GetUser()),
+			UserIdentity: toUserIdentity(pt.GetUserIdentity()),
+			Emotes:       emotes,
+			isHistory:    msg.IsHistory || (msgID != 0 && cachedHistory(msgID)),
+		}, nil
+
+	case *pb.WebcastSubNotifyMessage:
+		msgID := pt.GetCommon().GetMsgId()
+		return SubNotifyEvent{
+			MessageID:          msgID,
+			Timestamp:          pt.GetCommon().GetCreateTime(),
+			User:               toUser(pt.GetUser()),
+			SubMonth:           pt.GetSubMonth(),
+			SubscribeType:      pt.GetSubscribeType().String(),
+			OldSubscribeStatus: pt.GetOldSubscribeStatus().String(),
+			SubscribingStatus:  pt.GetSubscribingStatus().String(),
+			IsSend:             pt.GetIsSend(),
+			IsCustom:           pt.GetIsCustom(),
+			isHistory:          msg.IsHistory || (msgID != 0 && cachedHistory(msgID)),
+		}, nil
+
+	case *pb.WebcastBarrageMessage:
+		msgID := pt.GetCommon().GetMsgId()
+		var pbUser *pb.User
+		var currentGrade int
+		if fl := pt.GetFansLevelParam(); fl != nil {
+			pbUser = fl.GetUser()
+			currentGrade = int(fl.GetCurrentGrade())
+		}
+		if ug := pt.GetUserGradeParam(); ug != nil {
+			if pbUser == nil {
+				pbUser = ug.GetUser()
+			}
+			if currentGrade == 0 {
+				currentGrade = int(ug.GetCurrentGrade())
+			}
+		}
+		if pbUser == nil {
+			for _, piece := range pt.GetContent().GetPiecesList() {
+				if uv := piece.GetUserValue(); uv != nil && uv.GetUser() != nil {
+					pbUser = uv.GetUser()
+					break
+				}
+			}
+		}
+		var iconURLs []string
+		if src := pt.GetIcon().GetUrlList(); len(src) > 0 {
+			iconURLs = make([]string, len(src))
+			copy(iconURLs, src)
+		}
+		return BarrageEvent{
+			MessageID:    msgID,
+			Timestamp:    pt.GetCommon().GetCreateTime(),
+			MsgType:      int32(pt.GetMsgType()),
+			Type:         pt.GetMsgType().String(),
+			EventName:    pt.GetEvent().GetEventName(),
+			User:         toUser(pbUser),
+			IconURLs:     iconURLs,
+			Content:      pt.GetContent().GetDefaultPattern(),
+			CurrentGrade: currentGrade,
+			GiftSubCount: pt.GetSubscribeGiftParam().GetGiftSubCount(),
+			isHistory:    msg.IsHistory || (msgID != 0 && cachedHistory(msgID)),
+		}, nil
+
 	default:
 		base := base64.RawStdEncoding.EncodeToString(msg.Payload)
 		err = fmt.Errorf("unimplemented type %T\n%s", m, base)
