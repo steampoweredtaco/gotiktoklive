@@ -29,9 +29,11 @@ const (
 
 // TikTok allows you to track and discover current live streams.
 type TikTok struct {
-	c    *http.Client
-	wg   *sync.WaitGroup
-	done func() <-chan struct{}
+	c         *http.Client
+	wg        *sync.WaitGroup
+	done      func() <-chan struct{}
+	cancel    context.CancelFunc
+	closeOnce sync.Once
 
 	streams int
 	mu      *sync.Mutex
@@ -60,6 +62,8 @@ type TikTok struct {
 	signerUrl                string
 	getLimits                bool
 	limiter                  ratelimit.Limiter
+	disableInterruptHandler  bool
+	sigChan                  chan os.Signal
 }
 
 // NewTikTok creates a tiktok instance that allows you to track live streams and
@@ -85,6 +89,7 @@ func NewTikTokWithApiKey(clientName, apiKey string, options ...TikTokLiveOption)
 		},
 		wg:              &wg,
 		done:            ctx.Done,
+		cancel:          cancel,
 		mu:              &sync.Mutex{},
 		infoHandler:     defaultLogHandler,
 		warnHandler:     defaultLogHandler,
@@ -161,21 +166,47 @@ func NewTikTokWithApiKey(clientName, apiKey string, options ...TikTokLiveOption)
 		}()
 	}
 continueSetup:
-	setupInterruptHandler(
-		func(c chan os.Signal) {
-			<-c
-			cancel()
-			wg.Wait()
+	if !tiktok.disableInterruptHandler {
+		sigChan := make(chan os.Signal, 1)
+		tiktok.sigChan = sigChan
+		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+		go func() {
+			select {
+			case <-ctx.Done():
+				signal.Stop(sigChan)
+				return
+			case <-sigChan:
+				signal.Stop(sigChan)
+				cancel()
+				wg.Wait()
 
-			tiktok.infoHandler("Shutting down...")
-			os.Exit(0)
-		})
+				tiktok.infoHandler("Shutting down...")
+				os.Exit(0)
+			}
+		}()
+	}
 
 	tiktok.sendRequest(&reqOptions{
 		OmitAPI: true,
 	}, nil)
 
 	return &tiktok, nil
+}
+
+// Close cancels the TikTok client context, unregisters any OS signal handler,
+// and waits for background goroutines to finish.
+func (t *TikTok) Close() {
+	t.closeOnce.Do(func() {
+		if t.sigChan != nil {
+			signal.Stop(t.sigChan)
+		}
+		if t.cancel != nil {
+			t.cancel()
+		}
+		if t.wg != nil {
+			t.wg.Wait()
+		}
+	})
 }
 
 // GetLiveRoomUserInfo will fetch information about the user's live room which contains
@@ -355,12 +386,6 @@ func (t *TikTok) IsLive(info LiveRoomUserInfo) (bool, error) {
 		}
 	}
 	return false, fmt.Errorf("roomID not found in result")
-}
-
-func setupInterruptHandler(f func(chan os.Signal)) {
-	c := make(chan os.Signal)
-	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
-	go f(c)
 }
 
 // GetSignerLimits returns the limits as provided by the signer.  This supports eulerstream signer and any other signers that
