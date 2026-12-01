@@ -68,3 +68,11 @@ func Proxy(url string, insecure bool) TikTokLiveOption {
 		return t.setProxy(url, insecure)
 	}
 }
+
+// DisableInterruptHandler disables the default OS signal handler (SIGINT/SIGTERM)
+// that terminates the process with os.Exit(0). Recommended when embedding
+// gotiktoklive in an application or service that manages its own shutdown via Close().
+func DisableInterruptHandler(t *TikTok) error {
+	t.disableInterruptHandler = true
+	return nil
+}
