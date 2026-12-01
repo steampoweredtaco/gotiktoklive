@@ -320,9 +320,12 @@ func toUser(u *pb.User) *User {
 	if u == nil {
 		return &User{}
 	}
-	username := u.IdStr
-	if u.IdStr == "" {
+	username := u.DisplayId
+	if username == "" {
 		username = u.Nickname
+	}
+	if username == "" {
+		username = u.IdStr
 	}
 	user := User{
 		ID:       int64(u.Id),
