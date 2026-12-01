@@ -49,25 +49,27 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 	}
 	switch pt := m.(type) {
 	case *pb.RoomMessage:
+		cm := pt.GetCommon()
 		return RoomEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
-			Type:      pt.Common.Method,
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
+			Type:      cm.GetMethod(),
 			Message:   pt.Content,
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 	case *pb.WebcastRoomPinMessage:
 		{
+			cm := pt.GetCommon()
 			tReflect, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(pt.OriginalMsgType))
 			if err != nil {
 				base := base64.RawStdEncoding.EncodeToString(msg.Payload)
 				debugHandler("cannot find proto type for pin message %s:\n%s ", msg.Method, base)
 				return RoomEvent{
 					MessageID: msg.MsgId,
-					Timestamp: pt.Common.CreateTime,
+					Timestamp: cm.GetCreateTime(),
 					Type:      pt.OriginalMsgType,
 					Message:   "<unknown>",
-					isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+					isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 				}, nil
 			}
 			m := tReflect.New().Interface()
@@ -78,10 +80,10 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 				warnHandler(fmt.Errorf("failed to unmarshal proto %T: %w", m, err))
 				return RoomEvent{
 					MessageID: msg.MsgId,
-					Timestamp: pt.Common.CreateTime,
+					Timestamp: cm.GetCreateTime(),
 					Type:      pt.OriginalMsgType,
 					Message:   "<unknown>",
-					isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+					isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 				}, nil
 			}
 
@@ -91,11 +93,11 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 			// Todo make a pin return type
 			case *pb.WebcastChatMessage:
 				return ChatEvent{
-					MessageID: pt.Common.MsgId,
-					Timestamp: pt.Common.CreateTime,
+					MessageID: cm.GetMsgId(),
+					Timestamp: cm.GetCreateTime(),
 					Comment:   "<pinned>: " + pt2.Content,
 					User:      toUser(pt2.User),
-					isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+					isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 				}, nil
 			default:
 				base := base64.RawStdEncoding.EncodeToString(pt.PinnedMessage)
@@ -105,37 +107,40 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 
 			}
 			return RoomEvent{
-				MessageID: pt.Common.MsgId,
-				Timestamp: pt.Common.CreateTime,
+				MessageID: cm.GetMsgId(),
+				Timestamp: cm.GetCreateTime(),
 				Type:      typeStr,
 				Message:   msgPinned,
-				isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+				isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 			}, nil
 		}
 	case *pb.WebcastChatMessage:
+		cm := pt.GetCommon()
 		return ChatEvent{
-			MessageID:    pt.Common.MsgId,
+			MessageID:    cm.GetMsgId(),
 			Comment:      pt.Content,
 			User:         toUser(pt.User),
 			UserIdentity: toUserIdentity(pt.UserIdentity),
-			Timestamp:    pt.Common.CreateTime,
-			isHistory:    msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			Timestamp:    cm.GetCreateTime(),
+			isHistory:    msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 	case *pb.WebcastMemberMessage:
+		cm := pt.GetCommon()
 		return UserEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
 			Event:     toUserType(pt.Action.String()),
 			User:      toUser(pt.User),
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 	case *pb.WebcastLiveGameIntroMessage:
+		cm := pt.GetCommon()
 		return RoomEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
-			Type:      pt.Common.Method,
-			Message:   pt.GameText.DefaultPattern,
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
+			Type:      cm.GetMethod(),
+			Message:   pt.GetGameText().GetDefaultPattern(),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 	case *pb.WebcastRoomMessage:
 		return RoomEvent{
@@ -147,11 +152,12 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
 		}, nil
 	case *pb.WebcastRoomUserSeqMessage:
+		cm := pt.GetCommon()
 		return ViewersEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
 			Viewers:   int(pt.Total),
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 	case *pb.WebcastSocialMessage:
 		return UserEvent{
@@ -165,62 +171,81 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 		if pt.GiftId == 0 && pt.User == nil {
 			return nil, nil
 		}
+		cm := pt.GetCommon()
+		gift := pt.GetGift()
 
 		return GiftEvent{
-			MessageID:    pt.Common.MsgId,
-			Timestamp:    pt.Common.CreateTime,
+			MessageID:    cm.GetMsgId(),
+			Timestamp:    cm.GetCreateTime(),
 			ID:           pt.GiftId,
 			GroupID:      pt.GroupId,
-			Name:         pt.Gift.Name,
-			Describe:     pt.Gift.Describe,
-			Diamonds:     int(pt.Gift.DiamondCount),
+			Name:         gift.GetName(),
+			Describe:     gift.GetDescribe(),
+			Diamonds:     int(gift.GetDiamondCount()),
 			RepeatCount:  int(pt.RepeatCount),
 			RepeatEnd:    pt.RepeatEnd == 1,
-			Type:         int(pt.Gift.Type),
-			ToUserID:     int64(pt.UserGiftReciever.UserId),
+			Type:         int(gift.GetType()),
+			ToUserID:     int64(pt.GetUserGiftReciever().GetUserId()),
 			User:         toUser(pt.User),
 			UserIdentity: toUserIdentity(pt.UserIdentity),
-			isHistory:    msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory:    msg.IsHistory || cachedHistory(cm.GetMsgId()),
 			IsComboGift:  pt.GroupId != 0,
 		}, nil
 	case *pb.WebcastLikeMessage:
+		cm := pt.GetCommon()
 		return LikeEvent{
-			MessageID:   pt.Common.MsgId,
-			Timestamp:   pt.Common.CreateTime,
+			MessageID:   cm.GetMsgId(),
+			Timestamp:   cm.GetCreateTime(),
 			Likes:       int(pt.Count),
 			TotalLikes:  int(pt.Total),
 			User:        toUser(pt.User),
-			DisplayType: pt.Common.Method,
-			Label:       pt.Common.DisplayText.String(),
-			isHistory:   msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			DisplayType: cm.GetMethod(),
+			Label:       cm.GetDisplayText().String(),
+			isHistory:   msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 
 	case *pb.WebcastQuestionNewMessage:
+		cm := pt.GetCommon()
+		details := pt.GetDetails()
 		return QuestionEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
-			Quesion:   pt.Details.Text,
-			User:      toUser(pt.Details.User),
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
+			Quesion:   details.GetText(),
+			User:      toUser(details.GetUser()),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 
 	case *pb.WebcastControlMessage:
+		cm := pt.GetCommon()
 		return ControlEvent{
-			MessageID:   pt.Common.MsgId,
-			Timestamp:   pt.Common.CreateTime,
+			MessageID:   cm.GetMsgId(),
+			Timestamp:   cm.GetCreateTime(),
 			Action:      int(pt.Action),
 			Description: pt.Action.String(),
-			isHistory:   msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory:   msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 
 	case *pb.WebcastLinkMicBattle:
+		cm := pt.GetCommon()
 		users := []*User{}
 		for _, u := range pt.HostTeam {
+			if u == nil {
+				continue
+			}
 			groups := u.HostGroup
 			for _, group := range groups {
+				if group == nil {
+					continue
+				}
 				for _, user := range group.Host {
+					if user == nil {
+						continue
+					}
 					urls := make([]string, 5)
 					for _, img := range user.Images {
+						if img == nil {
+							continue
+						}
 						urls = append(urls, img.UrlList...)
 					}
 					users = append(users, &User{
@@ -237,20 +262,27 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 			}
 		}
 		return MicBattleEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
 			Users:     users,
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 
 	case *pb.WebcastLinkMicArmies:
+		cm := pt.GetCommon()
 		battles := []*Battle{}
 		for _, b := range pt.BattleItems {
+			if b == nil {
+				continue
+			}
 			battle := &Battle{
 				Host:   int64(b.HostUserId),
 				Groups: []*BattleGroup{},
 			}
 			for _, g := range b.BattleGroups {
+				if g == nil {
+					continue
+				}
 				group := BattleGroup{
 					Points: int(g.Points),
 					Users:  []*User{},
@@ -263,20 +295,21 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 			battles = append(battles, battle)
 		}
 		return BattlesEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
 			Status:    int(pt.BattleStatus),
 			Battles:   battles,
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 	case *pb.WebcastLiveIntroMessage:
+		cm := pt.GetCommon()
 		return IntroEvent{
-			MessageID: pt.Common.MsgId,
-			Timestamp: pt.Common.CreateTime,
+			MessageID: cm.GetMsgId(),
+			Timestamp: cm.GetCreateTime(),
 			ID:        int(pt.RoomId),
 			Title:     pt.Content,
 			User:      toUser(pt.Host),
-			isHistory: msg.IsHistory || cachedHistory(pt.Common.MsgId),
+			isHistory: msg.IsHistory || cachedHistory(cm.GetMsgId()),
 		}, nil
 
 	case *pb.WebcastInRoomBannerMessage:
@@ -287,11 +320,12 @@ func parseMsg(msg *pb.WebcastResponse_Message, warnHandler func(...interface{}),
 			return nil, fmt.Errorf("WebcastInRoomBannerMessage: %w\n%s", err, data)
 		}
 
+		hdr := pt.GetHeader()
 		return RoomBannerEvent{
-			MessageID: pt.Header.MsgId,
-			Timestamp: pt.Header.CreateTime,
+			MessageID: hdr.GetMsgId(),
+			Timestamp: hdr.GetCreateTime(),
 			Data:      data,
-			isHistory: msg.IsHistory || cachedHistory(pt.Header.MsgId),
+			isHistory: msg.IsHistory || cachedHistory(hdr.GetMsgId()),
 		}, nil
 
 	default:
@@ -330,7 +364,7 @@ func toUser(u *pb.User) *User {
 		Nickname: u.Nickname,
 	}
 
-	if u.AvatarLarge != nil && u.AvatarJpg.UrlList != nil {
+	if u.AvatarLarge != nil && u.AvatarJpg != nil && u.AvatarJpg.UrlList != nil {
 		user.ProfilePicture = &ProfilePicture{
 			Urls: u.AvatarJpg.UrlList,
 		}
@@ -343,6 +377,9 @@ func toUser(u *pb.User) *User {
 	if u.BadgeList != nil {
 		var badges []*UserBadge
 		for _, badge := range u.BadgeList {
+			if badge == nil {
+				continue
+			}
 			badges = append(badges, &UserBadge{
 				Type: badge.DisplayType.String(),
 				Name: badge.String(),

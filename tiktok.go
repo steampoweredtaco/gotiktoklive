@@ -236,6 +236,9 @@ func (t *TikTok) GetUserInfo(user string) (LiveRoomUser, error) {
 	if err != nil {
 		return LiveRoomUser{}, err
 	}
+	if roomUserInfo.LiveRoomUser == nil {
+		return LiveRoomUser{}, ErrUserInfoNotFound
+	}
 	return *roomUserInfo.LiveRoomUser, nil
 }
 
@@ -317,6 +320,9 @@ func (t *TikTok) setProxy(url string, insecure bool) error {
 // user is not found that means there was never a live by that user in the first
 // place.
 func (t *TikTok) IsLive(info LiveRoomUserInfo) (bool, error) {
+	if info.LiveRoomUser == nil || info.LiveRoomUser.RoomID == "" {
+		return false, ErrUserOffline
+	}
 	minGetParams := maps.Clone(minGetParams)
 	minGetParams["room_ids"] = info.LiveRoomUser.RoomID
 

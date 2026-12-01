@@ -74,7 +74,9 @@ func (t *TikTok) newLive(roomId string) *Live {
 			// to call cancel to trigger the other routines, but calls to close is only for
 			// cleanup and block till done
 			cancel()
-			live.wss.Close()
+			if live.wss != nil {
+				live.wss.Close()
+			}
 			live.wg.Wait()
 			t.mu.Lock()
 			t.streams -= 1
